@@ -28,13 +28,18 @@ func (s *Stream) addConsumer(cons core.Consumer, consMedias []*core.Media, isNew
 	prods := slices.Clone(s.producers)
 	s.mu.Unlock()
 
+	// a preload keeps the primary source warm; it must never settle for a
+	// fallback, or the primary is left cold behind it. Restrict it to the
+	// first source outright: a per-media check is not enough, because a
+	// primary that failed for the first media is skipped for the next one
+	// and the fallback would be tried in its place.
+	if isPreload(cons) && len(prods) > 1 {
+		prods = prods[:1]
+	}
+
 	var prodErrors = make([]error, len(prods))
 	var prodMedias []*core.Media
 	var prodStarts []*Producer
-
-	// a preload keeps the primary source warm; it must never settle for a
-	// fallback, or the primary is left cold behind it
-	primaryOnly := isPreload(cons)
 
 	// Step 1. Get consumer medias
 	for _, consMedia := range consMedias {
@@ -56,14 +61,10 @@ func (s *Stream) addConsumer(cons core.Consumer, consMedias []*core.Media, isNew
 			if err = prod.Dial(); err != nil {
 				log.Trace().Err(err).Msgf("[streams] dial cons=%d prod=%d", consN, prodN)
 				prodErrors[prodN] = err
-				// a preload must not settle for a fallback (see isPreload);
 				// any other consumer takes the next source, so a viewer sees
 				// a placeholder rather than an error while the primary is
 				// switched off or briefly rate limited, and picks the
 				// primary up again on its next request
-				if primaryOnly {
-					break producers
-				}
 				continue
 			}
 
