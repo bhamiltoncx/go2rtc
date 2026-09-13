@@ -143,6 +143,11 @@ func rtcConn(nestAPI *API, rawURL, projectID, deviceID string) (*WebRTCClient, e
 			// Close the failed connection before retrying to release ICE resources.
 			_ = conn.Close()
 			lastErr = err
+			// a switched-off camera (400 FAILED_PRECONDITION) or an unknown
+			// device (404) will not change within the 90s retry window
+			if !retryable(err) {
+				return nil, err
+			}
 			if attempt < maxRetries-1 {
 				time.Sleep(retryDelay)
 				retryDelay *= 2
