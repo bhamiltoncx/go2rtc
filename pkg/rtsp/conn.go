@@ -27,6 +27,7 @@ type Conn struct {
 	Backchannel bool
 	Keepalive   int    // keepalive interval in seconds, 0 - auto, -1 - disabled
 	Keyframe    string // how video tracks request keyframes
+	GOP         bool
 	Media       string
 	PacketSize  uint16
 	SessionName string

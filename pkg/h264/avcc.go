@@ -1,4 +1,3 @@
-// Package h264 - AVCC format related functions
 package h264
 
 import (
@@ -31,7 +30,7 @@ func RepairAVCC(codec *core.Codec, handler core.HandlerFunc) core.HandlerFunc {
 			payload = payload[size:]
 		}
 
-		prependPS := len(ps) > 0 && NALUType(payload) == NALUTypeIFrame
+		prependPS := len(ps) > 0 && NALUType(payload) == NALUTypeIFrame && !ContainsParameterSets(payload)
 		if prependPS {
 			payload = Join(ps, payload)
 		}

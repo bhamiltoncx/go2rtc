@@ -20,6 +20,11 @@ func RTPDepay(codec *core.Codec, handler core.HandlerFunc) core.HandlerFunc {
 	var seqNum uint16
 
 	return func(packet *rtp.Packet) {
+		if packet.Version == h264.RTPPacketVersionAVC {
+			handler(packet)
+			return
+		}
+
 		data := packet.Payload
 		// Ignore short payloads and clear any incomplete access unit.
 		if len(data) < 3 {
@@ -197,7 +202,9 @@ func RTPPay(mtu uint16, handler core.HandlerFunc) core.HandlerFunc {
 
 	return func(packet *rtp.Packet) {
 		if packet.Version != h264.RTPPacketVersionAVC {
-			handler(packet)
+			clone := *packet
+			clone.Header.SequenceNumber = sequencer.NextSequenceNumber()
+			handler(&clone)
 			return
 		}
 

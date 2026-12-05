@@ -19,9 +19,9 @@ func TestRTPDepayIgnoresFUContinuationWithoutStart(t *testing.T) {
 
 	// End an IDR FU without ending the access unit, leaving the prepended VPS
 	// in the buffer. A later orphan continuation must not be treated as active.
-	depay(&rtp.Packet{Header: rtp.Header{SequenceNumber: 1}, Payload: []byte{0x62, 1, 0x80 | NALUTypeIFrame, 0xAA}})
-	depay(&rtp.Packet{Header: rtp.Header{SequenceNumber: 2}, Payload: []byte{0x62, 1, 0x40 | NALUTypeIFrame, 0xBB}})
-	depay(&rtp.Packet{Header: rtp.Header{SequenceNumber: 3, Marker: true}, Payload: []byte{0x62, 1, NALUTypeIFrame, 0xCC}})
+	depay(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: 1}, Payload: []byte{0x62, 1, 0x80 | NALUTypeIFrame, 0xAA}})
+	depay(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: 2}, Payload: []byte{0x62, 1, 0x40 | NALUTypeIFrame, 0xBB}})
+	depay(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: 3, Marker: true}, Payload: []byte{0x62, 1, NALUTypeIFrame, 0xCC}})
 
 	require.Nil(t, output)
 }
@@ -37,7 +37,7 @@ func TestRTPDepayReassemblesFU(t *testing.T) {
 	}
 	for i, payload := range fragments {
 		packet := &rtp.Packet{
-			Header:  rtp.Header{SequenceNumber: uint16(10 + i)},
+			Header:  rtp.Header{Version: 2, SequenceNumber: uint16(10 + i)},
 			Payload: payload,
 		}
 		packet.Marker = i == len(fragments)-1
@@ -54,7 +54,7 @@ func TestRTPDepayDropsShortFU(t *testing.T) {
 	})
 	for _, payload := range [][]byte{{0x62, 1, 0x80}, {0x62, 1, 0x40}} {
 		require.NotPanics(t, func() {
-			depay(&rtp.Packet{Header: rtp.Header{Marker: true}, Payload: payload})
+			depay(&rtp.Packet{Header: rtp.Header{Version: 2, Marker: true}, Payload: payload})
 		})
 	}
 }
@@ -216,13 +216,13 @@ func TestRTPDepayMarkedSEIAfterPacketLoss(t *testing.T) {
 	})
 
 	depay(&rtp.Packet{
-		Header:  rtp.Header{SequenceNumber: 1},
+		Header:  rtp.Header{Version: 2, SequenceNumber: 1},
 		Payload: idr,
 	})
 
 	// Packet 2 is lost. The SEI must not complete a broken access unit.
 	depay(&rtp.Packet{
-		Header:  rtp.Header{SequenceNumber: 3, Marker: true},
+		Header:  rtp.Header{Version: 2, SequenceNumber: 3, Marker: true},
 		Payload: sei,
 	})
 
@@ -230,7 +230,7 @@ func TestRTPDepayMarkedSEIAfterPacketLoss(t *testing.T) {
 
 	// Recover on the next access unit.
 	depay(&rtp.Packet{
-		Header:  rtp.Header{SequenceNumber: 4, Marker: true},
+		Header:  rtp.Header{Version: 2, SequenceNumber: 4, Marker: true},
 		Payload: pFrame,
 	})
 
