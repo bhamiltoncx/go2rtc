@@ -14,6 +14,7 @@ func TestRTPDepayFUA(t *testing.T) {
 	fu := func(seq uint16, ts uint32, header byte, data ...byte) *rtp.Packet {
 		return &rtp.Packet{
 			Header: rtp.Header{
+				Version:        2,
 				SequenceNumber: seq,
 				Timestamp:      ts,
 				Marker:         header&0x40 != 0,
@@ -26,6 +27,7 @@ func TestRTPDepayFUA(t *testing.T) {
 	nal := func(seq uint16, ts uint32, marker bool, data ...byte) *rtp.Packet {
 		return &rtp.Packet{
 			Header: rtp.Header{
+				Version:        2,
 				SequenceNumber: seq,
 				Timestamp:      ts,
 				Marker:         marker,

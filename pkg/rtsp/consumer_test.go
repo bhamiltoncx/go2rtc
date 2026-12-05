@@ -34,7 +34,7 @@ func TestPartialWriteClosesConn(t *testing.T) {
 	codec := &core.Codec{Name: core.CodecH264, ClockRate: 90000, PayloadType: 96}
 	handler := c.packetWriter(codec, 0, 96)
 	packet := &rtp.Packet{
-		Header:  rtp.Header{Marker: true},
+		Header:  rtp.Header{Version: 2, Marker: true},
 		Payload: make([]byte, 20),
 	}
 

@@ -1,4 +1,3 @@
-// Package h265 - AVCC format related functions
 package h265
 
 import (
@@ -22,7 +21,7 @@ func RepairAVCC(codec *core.Codec, handler core.HandlerFunc) core.HandlerFunc {
 		}
 
 		typ := NALUType(payload)
-		prependPS := len(ps) > 0 && (typ == NALUTypeIFrame || typ == NALUTypeIFrame2 || typ == NALUTypeIFrame3)
+		prependPS := len(ps) > 0 && (typ == NALUTypeIFrame || typ == NALUTypeIFrame2 || typ == NALUTypeIFrame3) && !ContainsParameterSets(payload)
 		if prependPS {
 			payload = h264.Join(ps, payload)
 		}
