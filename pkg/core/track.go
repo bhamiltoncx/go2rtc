@@ -156,30 +156,27 @@ func NewSender(media *Media, codec *Codec) *Sender {
 	s.SetOwner(s)
 
 	s.Input = func(packet *Packet) {
-		if s.UseGOP {
-			if !s.started && s.Codec.IsVideo() {
-				// fmt.Printf("[SENDER] Sender %d not started, ignoring packet: sequence=%d, timestamp=%d, len=%d\n",
-				// 	s.id, packet.Header.SequenceNumber, packet.Header.Timestamp, len(packet.Payload))
-				return
-			}
+		if s.UseGOP && s.Codec.IsVideo() {
+			s.mu.Lock()
+			started, waiting := s.started, s.waitingForCache
+			s.mu.Unlock()
 
-			if s.Codec.IsVideo() {
-				if s.waitingForCache {
-					select {
-					case s.liveQueue <- packet:
-						// fmt.Printf("[SENDER] Sender %d waiting for cache, queueing packet: sequence=%d, timestamp=%d, len=%d, queue=%d\n",
-						// 	s.id, packet.Header.SequenceNumber, packet.Header.Timestamp, len(packet.Payload), len(s.liveQueue))
-					default:
-						// fmt.Printf("[SENDER] Sender %d live queue is full, dropping packet: sequence=%d, timestamp=%d, len=%d, queue=%d\n",
-						// 	s.id, packet.Header.SequenceNumber, packet.Header.Timestamp, len(packet.Payload), len(s.liveQueue))
-					}
+			if !started {
+				// The GOP cache replays what arrives before Start(), so
+				// skip it here rather than deliver it twice. Without a
+				// cache, buffer it like upstream does, or a consumer that
+				// attaches as the source starts loses the opening keyframe.
+				if s.parentCodecHandler() != nil {
 					return
 				}
+			} else if waiting {
+				select {
+				case s.liveQueue <- packet:
+				default:
+				}
+				return
 			}
 		}
-
-		// fmt.Printf("[SENDER] Sender %d processing packet: sequence=%d, timestamp=%d, len=%d\n",
-		// 	s.id, packet.Header.SequenceNumber, packet.Header.Timestamp, len(packet.Payload))
 
 		s.processPacket(packet)
 	}
@@ -230,15 +227,7 @@ func (s *Sender) Start() {
 
 	// fmt.Printf("[SENDER] Sender %d started\n", s.id)
 
-	var codecHandler CodecHandler
-	// a sender that isn't bound to a receiver has no codec handler
-	if s.parent != nil {
-		if receiver, ok := s.parent.owner.(*Receiver); ok {
-			receiver.mu.Lock()
-			codecHandler = receiver.codecHandler
-			receiver.mu.Unlock()
-		}
-	}
+	codecHandler := s.parentCodecHandlerLocked()
 
 	if !s.Codec.IsVideo() {
 		// fmt.Printf("[SENDER] Sender %d is not video codec, skipping cache processing\n", s.id)
@@ -262,7 +251,9 @@ func (s *Sender) Start() {
 		nextTimestamp, lastSeq := codecHandler.SendCacheTo(s, 100)
 		codecHandler.SendQueueTo(s, 100, nextTimestamp, lastSeq)
 		// fmt.Printf("[SENDER] Sender %d finished processing cache, starting to process live packets\n", s.id)
+		s.mu.Lock()
 		s.waitingForCache = false
+		s.mu.Unlock()
 	}()
 }
 
@@ -347,6 +338,29 @@ func (s *Sender) MarshalJSON() ([]byte, error) {
 	}
 	s.mu.Unlock()
 	return json.Marshal(v)
+}
+
+// parentCodecHandler returns the GOP cache of the receiver this sender is
+// bound to, or nil.
+func (s *Sender) parentCodecHandler() CodecHandler {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.parentCodecHandlerLocked()
+}
+
+// parentCodecHandlerLocked is parentCodecHandler for a caller holding s.mu.
+// Lock order: sender, then receiver.
+func (s *Sender) parentCodecHandlerLocked() CodecHandler {
+	if s.parent == nil {
+		return nil
+	}
+	receiver, ok := s.parent.owner.(*Receiver)
+	if !ok {
+		return nil
+	}
+	receiver.mu.Lock()
+	defer receiver.mu.Unlock()
+	return receiver.codecHandler
 }
 
 func (s *Sender) processPacket(packet *Packet) {
